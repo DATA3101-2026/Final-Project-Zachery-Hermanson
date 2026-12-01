@@ -1,24 +1,14 @@
 # ----- [Libraries (Used / Unused)] -----
 library(dplyr)
 library(ggplot2)
-#library(tidyverse)
-#library(httr2)
-#library(rinat)
-#library(RJSONIO)
-#library(sf)
-#library(cowplot) 
-#library(maps)
-#library(lubridate)
-#library(jsonlite)
+
+windowsFonts(calibri_light = windowsFont("Calibri Light"))
 
 # ----- [Downloading Data set] -----
 
-# --- [Folder Check] ---
+#Creates data/raw and data/clean directories while suppressing warnings, recursive tells R to create missing parent folders.
 dir.create("data/raw", recursive = TRUE, showWarnings = FALSE)
 dir.create("data/clean", recursive = TRUE, showWarnings = FALSE)
-
-# --- [Data Download] ---
-
 
 # Checks if the zip file exists, if it doesn't then it downloads it
 if (!file.exists("data/raw/openpowerlifting-latest.zip")) {download.file(url = "https://openpowerlifting.gitlab.io/opl-csv/files/openpowerlifting-latest.zip", destfile = "data/raw/openpowerlifting-latest.zip", mode = "wb")}
@@ -72,42 +62,91 @@ opencountry <- openlifttrim %>% filter(!is.na(Country), Country != '', !is.na(Bo
 strongestcountries <- opencountry %>% filter(Event =="SBD", !is.na(Dots), Dots > 0) %>% group_by(Country) %>%
   summarise(lifternumbers = n (),
             dotsaverage = mean(Dots),
-            .grups = "drop") %>% filter(lifternumbers >= 100) %>% slice_max(dotsaverage, n = 10)
+            .groups = "drop") %>% filter(lifternumbers >= 100) %>% slice_max(dotsaverage, n = 10)
                                                                                                   
 
 ggplot(strongestcountries, aes(x = reorder(Country, dotsaverage), y = dotsaverage)) +
-  geom_col(fill = "red") +
+  geom_bar(stat = "identity", fill = "red") +
   coord_flip() +
   labs(title = "Strongest Countries in Powerlifting",
-       x = NULL,
+       x = "Country Name",
        y = "Average Dots Score"
-       ) 
+       ) +
+  theme(
+    plot.title = element_text(family = "Calibri light", size = 18),
+    axis.title = element_text(family = "Calibri light", size = 16)
+  )
 
-# ----- [Data Analysis / DON'T RUN PAST THIS POINT] -----
+# ----- [Data Analysis] -----
 
-# $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-# $                                                                            $
-# $   SSSSS  TTTTTTT  OOOOO  PPPPPP   !!   DO NOT RUN PAST THIS POINT          $
-# $  S          T    O     O P     P  !!                                       $
-# $   SSSSS     T    O     O PPPPPP   !!   Everything below is past part 3     $
-# $        S    T    O     O P        !!   Everything below this sign is for   $
-# $   SSSSS     T     OOOOO  P        !!   the next part                       $
-# $                                                                            $
-# $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-
-stop("Stopped intentionally, no need to run the code past the warning as everything past is a set up for part 4")
+# ----- [Total Lifts per Body weight] -----
 
 # Creates a data frame for the trinity events.
+opentrinityequ <- openlifttrim %>% filter( Event == "SBD", !is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(TotalLbs), TotalLbs > 0, Equipment %in% c ("Raw", "Wraps", "Single-ply", "Multi-ply"))
 opentrinity <- openlifttrim %>% filter( Event == "SBD", !is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(TotalLbs), TotalLbs > 0)
+
+ggplot(opentrinityequ, aes(x = BodyweightLbs, y = TotalLbs, color = Equipment)) +
+  geom_smooth(method = "gam", se = TRUE, linewidth = 2) +
+  labs(title = "Total Lifts to Bodyweight with Equipment",
+       x = "Bodyweight (Lbs)",
+       y = "Total Weight Lifted (Lbs)",
+       color = "Equipment"
+  ) +
+  theme(
+    plot.title = element_text(family = "Calibri light", size = 18),
+    axis.title = element_text(family = "Calibri light", size = 16)
+  )
+
+ggplot(opentrinity, aes(x = BodyweightLbs, y = TotalLbs)) +
+  geom_smooth(method = "gam", se = TRUE, linewidth = 2) +
+  labs(title = "Total Lifts to Bodyweight",
+       x = "Bodyweight (Lbs)",
+       y = "Total Weight Lifted (Lbs)",
+  ) +
+  theme(
+    plot.title = element_text(family = "Calibri light", size = 18),
+    axis.title = element_text(family = "Calibri light", size = 16)
+  )
+
+# ----- [Bodyweight-to-lift Ratios] -----
 
 # Creates a date frames for individual lifters strength to body weight
 openbench <- openlifttrim %>% filter(!is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(Best3BenchLbs), Best3BenchLbs >0)
 opensquat <- openlifttrim %>% filter(!is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(Best3SquatLbs), Best3SquatLbs >0)
 opendead <- openlifttrim %>% filter(!is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(Best3DeadliftLbs), Best3DeadliftLbs >0)
 
-# Creates a data frame for Country and State comparisons
-opencountry <- openlifttrim %>% filter(!is.na(Country), Country != '', !is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(TotalLbs), TotalLbs > 0)
-openstate <- openlifttrim %>% filter(!is.na(State), Country != '', !is.na(BodyweightLbs), BodyweightLbs > 0, !is.na(TotalLbs), TotalLbs > 0)
+ratiolift <- bind_rows(opensquat %>% filter(Event %in% c("SBD", "S")) %>% mutate(Lift = "Squat", Ratio = Best3SquatLbs / BodyweightLbs, .keep = "none"),
+                       openbench %>% filter(Event %in% c("SBD", "B")) %>% mutate(Lift = "Bench", Ratio = Best3BenchLbs / BodyweightLbs, .keep = "none"),
+                       opendead %>% filter(Event %in% c("SBD", "D")) %>% mutate(Lift = "Deadlift", Ratio = Best3DeadliftLbs / BodyweightLbs, .keep = "none") %>%
+                       filter(!is.na(Ratio), Ratio > 0.2, Ratio < 6) %>%
+                       mutate(Lift = factor(Lift, levels = c("Squat", "Bench", "Deadlift"))))
+
+ggplot(ratiolift, aes(x = Lift, y = Ratio, fill = Lift)) +
+  geom_boxplot(outlier.alpha = 0.05, width = 0.55) +
+  labs(
+    title = "Lift / Bodyweight Ratio Distribution (Tested)",
+    x = NULL,
+    y = "Lift / Bodyweight Ratio"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ratioliftgender <- bind_rows(
+  opensquat %>% filter(Event %in% c("SBD", "S"), Sex %in% c("M", "F")) %>% mutate(Sex, Lift = "Squat", Ratio = Best3SquatLbs / BodyweightLbs, .keep = "none"),
+  openbench %>% filter(Event %in% c("SBD", "B"), Sex %in% c("M", "F")) %>% mutate(Sex, Lift = "Bench", Ratio = Best3BenchLbs / BodyweightLbs, .keep = "none"),
+  opendead %>% filter(Event %in% c("SBD", "D"), Sex %in% c("M", "F")) %>% mutate(Sex, Lift = "Deadlift", Ratio = Best3DeadliftLbs / BodyweightLbs, .keep = "none")) %>%
+  filter(!is.na(Ratio), Ratio > 0.2, Ratio < 6) %>% mutate(Lift = factor(Lift, levels = c("Squat", "Bench", "Deadlift")), Sex = factor(recode(as.character(Sex), "M" = "Male", "F" = "Female"), levels = c("Female", "Male")))
+
+ggplot(ratioliftgender, aes(x = Lift, y = Ratio, fill = Lift)) +
+  geom_boxplot(outlier.alpha = 0.05, width = 0.55) +
+  facet_wrap(~Sex) +
+  labs(
+    title = "Lift / Bodyweight Ratio Distribution by Gender (Tested)",
+    x = NULL,
+    y = "Lift / Bodyweight Ratio"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
 
 # ----- [Checking Data / Events] -----
 
