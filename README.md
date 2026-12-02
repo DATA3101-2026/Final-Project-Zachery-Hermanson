@@ -46,6 +46,11 @@ I received my data sources from openpowerlifting.org, it is a free open-sourced 
 
 This project aims to graph and analyze powerlifting competition data. openpowerlifting.org will be used to interpret strongest countries, bodymass - strength comparisons, and percentages of tested and untested athlets.
 
+----- [Instructions] -----
 
-
+1. Install required packages [Run library commands / install.packages]
+2. Allow code to run, creating the raw / clean data folders.
+3. Code will download the .csv files required. The code will unzip and place the files in the correct folders.
+4. Cleaning the code separates columns that aren't required and converts Kgs to Lbs.
+5. Running the code from top to bottom will generate four charts using ggplot2
 
